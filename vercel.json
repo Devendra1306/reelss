@@ -1,9 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd frontend && npm install",
-  "buildCommand": "cd frontend && npm run build",
+  "version": 2,
+  "buildCommand": "cd frontend && npm install && npm run build",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://YOUR-BACKEND-URL.up.railway.app/api/:path*"
+    },
+    {
+      "source": "/videos/:path*",
+      "destination": "https://YOUR-BACKEND-URL.up.railway.app/videos/:path*"
+    },
+    {
+      "source": "/thumbnails/:path*",
+      "destination": "https://YOUR-BACKEND-URL.up.railway.app/thumbnails/:path*"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
