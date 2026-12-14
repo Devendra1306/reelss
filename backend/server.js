@@ -18,10 +18,15 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 function getResolvedDir(envVar, defaultName) {
   const val = process.env[envVar];
-  const fallback = path.join(__dirname, "..", defaultName);
+  const fallback = process.env.VERCEL
+    ? path.join("/tmp", defaultName)
+    : path.join(__dirname, "..", defaultName);
   if (!val) return fallback;
   if (process.platform !== "win32" && /^[a-zA-Z]:/.test(val)) {
     return fallback;
+  }
+  if (process.env.VERCEL && !path.isAbsolute(val)) {
+    return path.join("/tmp", val);
   }
   return path.resolve(val);
 }
@@ -67,12 +72,16 @@ app.use((req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`ByteWire API server running on port ${PORT}`);
-  console.log(`Videos served at http://localhost:${PORT}/videos`);
-  console.log(`Thumbnails served at http://localhost:${PORT}/thumbnails`);
-  
-  // Initialize automated 5:00 AM generation & scheduled YouTube publishing pipeline (6 AM full, 9 AM, 2 PM, 6 PM shorts)
-  const { initScheduler } = require("./services/scheduler");
-  initScheduler(app);
-});
+if (require.main === module && !process.env.VERCEL) {
+  server.listen(PORT, () => {
+    console.log(`ByteWire API server running on port ${PORT}`);
+    console.log(`Videos served at http://localhost:${PORT}/videos`);
+    console.log(`Thumbnails served at http://localhost:${PORT}/thumbnails`);
+    
+    // Initialize automated 5:00 AM generation & scheduled YouTube publishing pipeline (6 AM full, 9 AM, 2 PM, 6 PM shorts)
+    const { initScheduler } = require("./services/scheduler");
+    initScheduler(app);
+  });
+}
+
+module.exports = app;
