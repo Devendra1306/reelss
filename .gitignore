@@ -1,0 +1,41 @@
+# Dependency directories
+node_modules/
+jspm_packages/
+web_modules/
+
+# Python temporary files
+**/__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+python-service/scratch/
+python-service/.gemini_rr_state.json
+
+# Local env files containing sensitive credentials
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+secrets.txt
+
+# Media storage caches & models
+videos/
+thumbnails/
+logs/
+*.onnx
+*.onnx.json
+*.wav
+*.mp4
+!intro.mp4
+piper/
+
+# Build directories
+dist/
+build/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
