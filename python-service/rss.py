@@ -6,9 +6,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import html
 import os
+import json
 
 OUTPUT_FILE = r"D:\scripts\scriptfile.txt"
 MAX_CANDIDATE_ITEMS = 40
+EXTERNAL_DATASET_PATH = r"C:\Users\deven\Downloads\dataset_instagram-scraper_2026-12-15_10-37-58-482.json"
+BUNDLED_DATASET_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "instagram_topics.json")
 
 # Top-Tier Verified Technology Feeds (Global & India Tech)
 FEEDS_TECH = [
@@ -163,49 +166,107 @@ def fetch_single_feed(source, category, url):
     return items_found
 
 
+MANANDARI_STORIES_URL = "https://manandari.com/en/telugu-stories-online/"
+MANANDARI_WP_API_URL = "https://manandari.com/en/wp-json/wp/v2/posts?per_page=40&_fields=title,excerpt,content,link,date"
+MANANDARI_CATEGORY_FEED_URL = "https://manandari.com/en/category/telugu/stories/feed/"
+
+
+def _parse_iso_timestamp(ts_str):
+    if not ts_str:
+        return datetime.now(timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+def _fetch_manandari_page_links():
+    raw_html = fetch_url(MANANDARI_STORIES_URL, timeout=15).decode("utf-8", errors="replace")
+    links = re.findall(
+        r'<a[^>]+href=["\'](https?://manandari\.com/en/[^"\']+)["\'][^>]*>(.*?)</a>',
+        raw_html,
+        re.S | re.I
+    )
+    items = []
+    seen_urls = set()
+    skip_slugs = {"telugu-stories-online", "privacy-policy", "about", "contact"}
+    for url, inner in links:
+        clean_url = url.split("#")[0].strip()
+        if clean_url in seen_urls or "/category/" in clean_url:
+            continue
+        slug = clean_url.rstrip("/").split("/")[-1]
+        if slug in skip_slugs:
+            continue
+        title = clean_text(inner)
+        if len(title) < 10:
+            continue
+        seen_urls.add(clean_url)
+        items.append({
+            "source": "Manandari Telugu Stories",
+            "category": "Telugu Stories",
+            "title": title,
+            "description": title,
+            "link": clean_url,
+            "published": datetime.now(timezone.utc)
+        })
+    return items
+
+
 def collect_news(video_type="tech_news"):
-    all_items = []
-    seen = set()
-
-    # Determine feed group
+    """
+    Fetches topics exclusively from https://manandari.com/en/telugu-stories-online/
+    (enriched via Manandari WordPress JSON API for full story summaries).
+    """
     vt = (video_type or "").lower()
-    max_items = MAX_CANDIDATE_ITEMS
-    if vt in ["telugu_news", "telugu", "telugu_breaking", "telugu_deep_dive"]:
-        feeds_to_use = FEEDS_TELUGU
-        feed_label = "Telugu Breaking News (NTV, TV9, Andhra Jyothy, V6 Velugu)"
-        if vt == "telugu_deep_dive":
-            max_items = 60
-    elif vt in ["india_general_news", "indian_general_news", "india_news", "political_news"]:
-        feeds_to_use = FEEDS_INDIA_GENERAL
-        feed_label = "India General & Political News"
-    elif vt == "trending_news":
-        feeds_to_use = FEEDS_TRENDING
-        feed_label = "Trending Viral News"
-    else:
-        feeds_to_use = FEEDS_TECH
-        feed_label = "Technology & AI News"
+    max_items = 60 if vt == "telugu_deep_dive" else MAX_CANDIDATE_ITEMS
 
-    print(f"[LOG] Fetching {len(feeds_to_use)} RSS feeds for '{feed_label}' in parallel (timeout: 6s)...")
+    print(f"[LOG] Fetching topics from {MANANDARI_STORIES_URL} (RSS & Apify disabled)...")
+    seen = set()
+    all_items = []
 
-    # Run all feed fetches simultaneously in parallel threads
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        future_to_feed = {
-            executor.submit(fetch_single_feed, source, category, url): (source, category)
-            for source, category, url in feeds_to_use
-        }
-
-        for future in as_completed(future_to_feed):
-            feed_items = future.result()
-            for item in feed_items:
-                # Deduplicate preserving Telugu/Hindi/English characters (never drop pure Telugu titles!)
-                key = re.sub(r"[^a-z0-9\u0900-\u097F\u0C00-\u0C7F]+", "", item["title"].lower())[:70]
+    # 1. Fetch structured stories from Manandari WordPress API for full descriptions
+    try:
+        raw_json = fetch_url(MANANDARI_WP_API_URL, timeout=15).decode("utf-8", errors="replace")
+        posts = json.loads(raw_json)
+        if isinstance(posts, list):
+            for p in posts:
+                title = clean_text((p.get("title") or {}).get("rendered") or "")
+                excerpt = clean_text((p.get("excerpt") or {}).get("rendered") or "")
+                content = clean_text((p.get("content") or {}).get("rendered") or "")
+                desc = content[:800] if content else excerpt[:800]
+                link = clean_text(p.get("link") or "")
+                if not title or len(title) < 5:
+                    continue
+                key = re.sub(r"[^a-z0-9\u0900-\u097F\u0C00-\u0C7F]+", "", title.lower())[:70]
                 if key and key not in seen:
                     seen.add(key)
-                    all_items.append(item)
+                    all_items.append({
+                        "source": "Manandari Telugu Stories",
+                        "category": "Telugu Stories",
+                        "title": title,
+                        "description": desc or title,
+                        "link": link,
+                        "published": _parse_iso_timestamp(p.get("date"))
+                    })
+    except Exception as e:
+        print(f"[LOG] Manandari WP API fallback notice: {e}")
 
-    # Sort strictly by publication date (freshest breaking news first)
+    # 2. Also include direct story links from https://manandari.com/en/telugu-stories-online/
+    try:
+        page_items = _fetch_manandari_page_links()
+        for item in page_items:
+            key = re.sub(r"[^a-z0-9\u0900-\u097F\u0C00-\u0C7F]+", "", item["title"].lower())[:70]
+            if key and key not in seen:
+                seen.add(key)
+                all_items.append(item)
+    except Exception as e:
+        print(f"[LOG] Manandari page scrape notice: {e}")
+
     all_items.sort(key=lambda item: item["published"], reverse=True)
-    print(f"[LOG] Parallel RSS scrape completed. Found {len(all_items)} fresh unique stories.")
+    print(f"[LOG] Loaded {len(all_items)} unique topics from Manandari ({MANANDARI_STORIES_URL}).")
     return all_items[:max_items]
 
 

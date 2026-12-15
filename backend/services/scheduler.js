@@ -472,7 +472,7 @@ function initScheduler(app) {
   activeCronTasks.forEach(task => task.stop());
   activeCronTasks = [];
 
-  const genCron = process.env.AUTO_GENERATE_CRON || "0 4 * * *"; // 4:00 AM daily
+  const genCron = process.env.AUTO_GENERATE_CRON || "30 18 * * *"; // 6:30 PM daily
   const fullVideoCron = process.env.AUTO_PUBLISH_FULL_VIDEO_CRON || "30 5 * * *"; // 5:30 AM daily
   const short1Cron = process.env.AUTO_PUBLISH_SHORT_1_CRON || "0 9 * * *"; // 9:00 AM daily
   const short2Cron = process.env.AUTO_PUBLISH_SHORT_2_CRON || "0 14 * * *"; // 2:00 PM daily
@@ -489,10 +489,10 @@ function initScheduler(app) {
 
   const io = app.get("io");
 
-  // 1. 04:00 AM Video & Shorts Generation
+  // 1. 06:30 PM (18:30) Daily Topic Fetch & Video Generation (Manandari)
   if (cron.validate(genCron)) {
     const taskGen = cron.schedule(genCron, async () => {
-      console.log(`[Scheduler] 🔔 4:00 AM trigger fired! Generating daily Telugu video & 3 shorts...`);
+      console.log(`[Scheduler] 🔔 6:30 PM trigger fired! Generating daily video from manandari.com...`);
       await triggerDailyGeneration(io, false);
     }, { timezone });
     activeCronTasks.push(taskGen);
@@ -552,7 +552,7 @@ function getSchedulerStatus() {
     enabled: isEnabled,
     timezone: timezone,
     schedules: {
-      generation: { cron: process.env.AUTO_GENERATE_CRON || "0 4 * * *", time: "04:00 AM", lastRun: lastGenExecutionTime },
+      generation: { cron: process.env.AUTO_GENERATE_CRON || "30 18 * * *", time: "06:30 PM", lastRun: lastGenExecutionTime },
       fullVideoPublish: { cron: process.env.AUTO_PUBLISH_FULL_VIDEO_CRON || "30 5 * * *", time: "05:30 AM", lastRun: lastPublishExecutionTime.fullVideo },
       short1Publish: { cron: process.env.AUTO_PUBLISH_SHORT_1_CRON || "0 9 * * *", time: "09:00 AM", lastRun: lastPublishExecutionTime.short1 },
       short2Publish: { cron: process.env.AUTO_PUBLISH_SHORT_2_CRON || "0 14 * * *", time: "02:00 PM", lastRun: lastPublishExecutionTime.short2 },
