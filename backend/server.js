@@ -11,11 +11,22 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 const app = express();
 const server = http.createServer(app);
 
-connectDB();
+connectDB().catch(() => {});
 
 app.use(cors({ origin: "*" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(503).json({
+      msg: `Database connection failed: ${err.message}. Verify MONGODB_URI and Atlas Network Access (0.0.0.0/0).`
+    });
+  }
+});
 function getResolvedDir(envVar, defaultName) {
   const val = process.env[envVar];
   const fallback = process.env.VERCEL

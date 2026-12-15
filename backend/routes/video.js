@@ -120,7 +120,7 @@ router.post("/generate", auth, async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ msg: "Server error occurred while starting generation." });
+    res.status(500).json({ msg: `Server error occurred while starting generation: ${err.message}` });
   }
 });
 
