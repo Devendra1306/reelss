@@ -14,7 +14,10 @@ import {
   Monitor,
   Smartphone,
   RefreshCw,
-  Terminal
+  Terminal,
+  Mic,
+  Volume2,
+  Loader2
 } from "lucide-react";
 
 const API_URL =
@@ -40,6 +43,7 @@ const PRESETS = {
   daily: {
     name: "daily-tech-reel",
     format: "9:16",
+    language: "english",
     seriesTag: "TECH UPDATE",
     handle: "@manacontentbro",
     beats: [
@@ -50,7 +54,8 @@ const PRESETS = {
         headline: "AI Video Studio Now Runs In Your Browser",
         punchWord: "Browser",
         subtext: "Deterministic 2.2s beat cadence with zero dead frames.",
-        duration: 2.5
+        voiceText: "AI Video Studio now runs directly in your browser with zero dead frames.",
+        duration: 3.0
       },
       {
         id: 2,
@@ -59,7 +64,8 @@ const PRESETS = {
         headline: "Every Frame Driven By Exact Time",
         punchWord: "Exact Time",
         subtext: "window.__SET_TIME__(t) syncs Chromium & FFmpeg cleanly.",
-        duration: 2.5
+        voiceText: "Every frame is driven by exact time so Chromium and FFmpeg stay in sync.",
+        duration: 3.0
       },
       {
         id: 3,
@@ -68,7 +74,8 @@ const PRESETS = {
         headline: "Telugu, Tenglish & English Kinetic Type",
         punchWord: "Kinetic",
         subtext: "High-contrast safe zones built for Reels & Shorts.",
-        duration: 2.5
+        voiceText: "Supports Telugu, Tenglish, and English kinetic typography with safe zones.",
+        duration: 3.0
       },
       {
         id: 4,
@@ -77,6 +84,7 @@ const PRESETS = {
         headline: "Subscribe For Daily AI Drops",
         punchWord: "Daily",
         subtext: "Export standalone index.html or render MP4 locally.",
+        voiceText: "Follow for daily AI drops and automated reel workflows.",
         duration: 3.0
       }
     ]
@@ -84,6 +92,7 @@ const PRESETS = {
   ancient: {
     name: "ancient-facts-reel",
     format: "9:16",
+    language: "english",
     seriesTag: "ANCIENT FACTS",
     handle: "@manacontentbro",
     beats: [
@@ -94,7 +103,8 @@ const PRESETS = {
         headline: "Floating Bricks Of Ramappa Temple",
         punchWord: "Floating",
         subtext: "Kakatiya engineers built stone that floats on water.",
-        duration: 2.6
+        voiceText: "Eight hundred years ago, Kakatiya engineers built bricks that float on water.",
+        duration: 3.2
       },
       {
         id: 2,
@@ -103,7 +113,8 @@ const PRESETS = {
         headline: "Earthquake-Proof Engineering In 1213 AD",
         punchWord: "1213 AD",
         subtext: "A deep sand cushion absorbs seismic shockwaves.",
-        duration: 2.6
+        voiceText: "A deep sand cushion foundation absorbs seismic shockwaves to protect the temple.",
+        duration: 3.2
       },
       {
         id: 3,
@@ -112,13 +123,15 @@ const PRESETS = {
         headline: "Carved From Hardest Black Dolerite",
         punchWord: "Dolerite",
         subtext: "Microscopic carvings sharper than modern CNC.",
-        duration: 2.8
+        voiceText: "Carved from hard black dolerite with microscopic precision.",
+        duration: 3.0
       }
     ]
   },
   explainer: {
     name: "youtube-explainer-16x9",
     format: "16:9",
+    language: "english",
     seriesTag: "DEEP DIVE",
     handle: "@bytewire",
     beats: [
@@ -129,7 +142,8 @@ const PRESETS = {
         headline: "How Deterministic Video Rendering Works",
         punchWord: "Deterministic",
         subtext: "No CSS timer drift — pure math from t = 0 to T_total.",
-        duration: 3.0
+        voiceText: "Here is how deterministic video rendering works with zero timer drift.",
+        duration: 3.2
       },
       {
         id: 2,
@@ -138,7 +152,8 @@ const PRESETS = {
         headline: "HTML5 Stage → Headless Chrome → FFmpeg MP4",
         punchWord: "FFmpeg",
         subtext: "Normalized to -14 LUFS with crisp 1080p h264 output.",
-        duration: 3.0
+        voiceText: "Your HTML5 stage is captured frame by frame and mixed with voiceover in FFmpeg.",
+        duration: 3.2
       }
     ]
   }
@@ -322,6 +337,9 @@ export default function ReelStudio() {
   const [activeTab, setActiveTab] = useState("studio"); // "studio" | "library"
   const [projectName, setProjectName] = useState(PRESETS.daily.name);
   const [format, setFormat] = useState(PRESETS.daily.format);
+  const [language, setLanguage] = useState(PRESETS.daily.language);
+  const [useVoice, setUseVoice] = useState(true);
+  const [previewSpeech, setPreviewSpeech] = useState(true);
   const [seriesTag, setSeriesTag] = useState(PRESETS.daily.seriesTag);
   const [handle, setHandle] = useState(PRESETS.daily.handle);
   const [beats, setBeats] = useState(PRESETS.daily.beats);
@@ -332,19 +350,35 @@ export default function ReelStudio() {
   const [customLoadedTitle, setCustomLoadedTitle] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Library state from K:\reels
+  // Library & render state
   const [library, setLibrary] = useState({ available: false, projects: [], outputs: [], reelsDir: "" });
   const [loadingLib, setLoadingLib] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState(null);
+  const [activeRender, setActiveRender] = useState(null);
 
   const iframeRef = useRef(null);
   const rafRef = useRef(null);
   const lastFrameRef = useRef(null);
+  const spokenBeatRef = useRef(-1);
+
+  const beatTimings = useMemo(() => {
+    let cursor = 0;
+    return beats.map((b, idx) => {
+      const start = cursor;
+      const dur = Math.max(1.2, Number(b.duration) || 2.5);
+      cursor += dur;
+      return { idx, start, end: cursor, text: (b.voiceText || `${b.headline}. ${b.subtext}`).trim() };
+    });
+  }, [beats]);
 
   const totalDuration = useMemo(() => {
     if (customLoadedHtml) return 22;
-    return beats.reduce((acc, b) => acc + Math.max(1.2, Number(b.duration) || 2.5), 0);
-  }, [beats, customLoadedHtml]);
+    return beatTimings.reduce((acc, b) => acc + (b.end - b.start), 0);
+  }, [beatTimings, customLoadedHtml]);
+
+  const combinedVoiceText = useMemo(() => {
+    return beatTimings.map((b) => b.text).filter(Boolean).join(" ");
+  }, [beatTimings]);
 
   const generatedHtml = useMemo(() => {
     return customLoadedHtml || buildReelHtml({ format, seriesTag, handle, beats });
@@ -359,6 +393,9 @@ export default function ReelStudio() {
     try {
       const res = await axios.get(`${API_URL}/reels`, getHeaders());
       setLibrary(res.data);
+      if (res.data.activeRender) {
+        setActiveRender(res.data.activeRender);
+      }
     } catch (err) {
       setStatusMsg(err.response?.data?.msg || "Could not reach /api/reels.");
     } finally {
@@ -370,18 +407,64 @@ export default function ReelStudio() {
     fetchLibrary();
   }, []);
 
-  // Drive deterministic iframe time
+  // Poll render status while rendering
+  useEffect(() => {
+    const isBusy =
+      activeRender &&
+      (activeRender.status === "Synthesizing Voice" || activeRender.status === "Rendering");
+    if (!isBusy) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await axios.get(`${API_URL}/reels/render-status`, getHeaders());
+        const r = res.data.activeRender;
+        if (r) {
+          setActiveRender(r);
+          if (r.status === "Completed") {
+            setStatusMsg(`MP4 rendered with voice & animations: ${r.name}.mp4`);
+            fetchLibrary();
+            if (r.outputUrl) {
+              setSelectedVideo({ name: `${r.name}.mp4`, url: r.outputUrl });
+              setActiveTab("library");
+            }
+          } else if (r.status === "Failed") {
+            setStatusMsg(`Render failed for '${r.name}'. Check render logs below.`);
+          }
+        }
+      } catch (_) {}
+    }, 2000);
+
+    return () => clearInterval(timer);
+  }, [activeRender?.status, activeRender?.name]);
+
+  // Drive deterministic iframe time + optional browser speech preview
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (win && typeof win.__SET_TIME__ === "function") {
       win.__SET_TIME__(currentTime);
     }
-  }, [currentTime, generatedHtml]);
+
+    if (isPlaying && previewSpeech && !customLoadedHtml && typeof window.speechSynthesis !== "undefined") {
+      const activeBeat = beatTimings.find((b) => currentTime >= b.start && currentTime < b.end);
+      if (activeBeat && spokenBeatRef.current !== activeBeat.idx) {
+        spokenBeatRef.current = activeBeat.idx;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(activeBeat.text);
+        utter.lang = language === "telugu" ? "te-IN" : language === "hindi" ? "hi-IN" : "en-US";
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      }
+    }
+  }, [currentTime, generatedHtml, isPlaying, previewSpeech, customLoadedHtml, beatTimings, language]);
 
   useEffect(() => {
     if (!isPlaying) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       lastFrameRef.current = null;
+      spokenBeatRef.current = -1;
+      if (typeof window.speechSynthesis !== "undefined") {
+        window.speechSynthesis.cancel();
+      }
       return;
     }
 
@@ -414,6 +497,7 @@ export default function ReelStudio() {
     setCustomLoadedTitle("");
     setProjectName(p.name);
     setFormat(p.format);
+    setLanguage(p.language || "english");
     setSeriesTag(p.seriesTag);
     setHandle(p.handle);
     setBeats(p.beats);
@@ -435,7 +519,8 @@ export default function ReelStudio() {
         headline: "Your Next Kinetic Headline",
         punchWord: "Kinetic",
         subtext: "Short, punchy supporting line.",
-        duration: 2.5
+        voiceText: "Your next kinetic headline with a punchy supporting line.",
+        duration: 2.8
       }
     ]);
   };
@@ -476,6 +561,28 @@ export default function ReelStudio() {
     }
   };
 
+  const generateFullMp4 = async () => {
+    setStatusMsg(`Starting voiceover + Chromium/FFmpeg MP4 render for '${projectName}'...`);
+    try {
+      const res = await axios.post(
+        `${API_URL}/reels/generate`,
+        {
+          name: projectName,
+          html: generatedHtml,
+          language,
+          voiceText: combinedVoiceText,
+          totalDuration,
+          useVoice
+        },
+        getHeaders()
+      );
+      setActiveRender(res.data.activeRender);
+      setStatusMsg(res.data.msg);
+    } catch (err) {
+      setStatusMsg(err.response?.data?.msg || "Failed to generate MP4.");
+    }
+  };
+
   const loadProjectFromDisk = async (name) => {
     setStatusMsg(`Loading '${name}' from K:\\reels...`);
     try {
@@ -496,6 +603,7 @@ export default function ReelStudio() {
     setStatusMsg(`Starting render.mjs for '${name}'...`);
     try {
       const res = await axios.post(`${API_URL}/reels/render/${encodeURIComponent(name)}`, {}, getHeaders());
+      setActiveRender(res.data.activeRender);
       setStatusMsg(res.data.msg);
       fetchLibrary();
     } catch (err) {
@@ -507,6 +615,9 @@ export default function ReelStudio() {
   const stageScale = isWide ? 0.24 : 0.27;
   const stageW = isWide ? 1920 : 1080;
   const stageH = isWide ? 1080 : 1920;
+  const isRendering =
+    activeRender &&
+    (activeRender.status === "Synthesizing Voice" || activeRender.status === "Rendering");
 
   return (
     <div className="space-y-6 pb-12">
@@ -519,7 +630,7 @@ export default function ReelStudio() {
               Reel UI Studio
             </h2>
             <p className="text-xs text-zinc-400 font-mono">
-              Deterministic HTML5 motion reels &amp; K:\reels library ({totalDuration.toFixed(1)}s)
+              Voice-synced HTML5 motion reels &amp; K:\reels MP4 renderer ({totalDuration.toFixed(1)}s)
             </p>
           </div>
         </div>
@@ -558,6 +669,31 @@ export default function ReelStudio() {
           <button onClick={() => setStatusMsg("")} className="text-zinc-500 hover:text-white cursor-pointer">
             ✕
           </button>
+        </div>
+      )}
+
+      {activeRender && (
+        <div className="bg-zinc-950 border border-zinc-800 p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-mono">
+            <span className="text-white font-bold flex items-center gap-2">
+              {isRendering && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              RENDER PIPELINE ({activeRender.name}): {activeRender.status.toUpperCase()}
+            </span>
+            {activeRender.outputUrl && (
+              <button
+                onClick={() => {
+                  setSelectedVideo({ name: `${activeRender.name}.mp4`, url: activeRender.outputUrl });
+                  setActiveTab("library");
+                }}
+                className="px-2.5 py-1 bg-white text-black text-[11px] font-bold cursor-pointer"
+              >
+                Watch MP4 →
+              </button>
+            )}
+          </div>
+          <pre className="text-[11px] font-mono text-zinc-400 bg-black border border-zinc-900 p-2.5 max-h-36 overflow-y-auto whitespace-pre-wrap">
+            {activeRender.logs}
+          </pre>
         </div>
       )}
 
@@ -629,6 +765,44 @@ export default function ReelStudio() {
                       <Monitor className="w-3 h-3" /> 16:9
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Voiceover Controls */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-900">
+                <div>
+                  <label className="text-[10px] font-mono text-zinc-400 uppercase block mb-1">Voice Language</label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-black border border-zinc-800 text-xs text-white font-mono"
+                  >
+                    <option value="english">English (Piper TTS)</option>
+                    <option value="telugu">Telugu (Edge/Piper TTS)</option>
+                    <option value="hindi">Hindi (Piper TTS)</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={() => setUseVoice(!useVoice)}
+                    className={`w-full py-2 px-3 text-xs font-mono border flex items-center justify-center gap-1.5 cursor-pointer ${
+                      useVoice ? "bg-white text-black border-white font-bold" : "bg-black text-zinc-400 border-zinc-800"
+                    }`}
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>{useVoice ? "AI Voice + Synth Bed" : "Synth Bed Only"}</span>
+                  </button>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={() => setPreviewSpeech(!previewSpeech)}
+                    className={`w-full py-2 px-3 text-xs font-mono border flex items-center justify-center gap-1.5 cursor-pointer ${
+                      previewSpeech ? "bg-zinc-900 text-white border-zinc-600" : "bg-black text-zinc-500 border-zinc-800"
+                    }`}
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>{previewSpeech ? "Live Speech: ON" : "Live Speech: OFF"}</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -724,6 +898,15 @@ export default function ReelStudio() {
                       placeholder="Supporting subtext"
                       className="w-full px-2.5 py-2 bg-black border border-zinc-800 text-xs text-zinc-300 font-mono"
                     />
+                    <div className="flex items-center gap-2">
+                      <Mic className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      <input
+                        value={b.voiceText || ""}
+                        onChange={(e) => updateBeat(idx, "voiceText", e.target.value)}
+                        placeholder="Voiceover narration line for this beat"
+                        className="w-full px-2.5 py-1.5 bg-black border border-zinc-800 text-xs text-zinc-200 font-mono"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -813,10 +996,19 @@ export default function ReelStudio() {
                     onClick={saveToDisk}
                     className="px-3 py-2 border border-zinc-700 bg-black text-xs font-mono text-white hover:border-white flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Save className="w-3.5 h-3.5" /> Save K:\reels
+                    <Save className="w-3.5 h-3.5" /> Save
                   </button>
                 </div>
               </div>
+
+              <button
+                onClick={generateFullMp4}
+                disabled={isRendering}
+                className="w-full py-2.5 bg-white text-black text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-zinc-200 disabled:opacity-50"
+              >
+                {isRendering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
+                <span>{isRendering ? "Rendering MP4..." : "Generate MP4 (Voice + Animations)"}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -828,7 +1020,7 @@ export default function ReelStudio() {
               Source Directory: <span className="text-white font-bold">{library.reelsDir || "Not detected"}</span>
               {library.serverless && (
                 <span className="ml-2 text-amber-400">
-                  (Vercel serverless cannot access local K:\reels disk; run backend locally for disk sync)
+                  (Vercel serverless cannot access local K:\reels disk; run backend locally for disk sync &amp; MP4 rendering)
                 </span>
               )}
             </div>
@@ -848,7 +1040,7 @@ export default function ReelStudio() {
             </h3>
             {library.projects.length === 0 ? (
               <div className="p-6 bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-500">
-                No local reel projects found. Use the Studio Builder tab to create and export reels anywhere.
+                No local reel projects found. Use the Studio Builder tab to create and preview reels anywhere.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
