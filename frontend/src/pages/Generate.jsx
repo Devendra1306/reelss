@@ -46,6 +46,21 @@ export default function Generate() {
     clearError();
   }, [fetchActiveJob, fetchStats, connectSocket, clearError]);
 
+  // Polling fallback to keep active job in sync even if WebSocket is disconnected/delayed
+  useEffect(() => {
+    const isTerminal =
+      !activeJob ||
+      activeJob.status === "Completed" ||
+      activeJob.status === "Failed" ||
+      activeJob.status === "Stopped";
+    if (isTerminal) return;
+
+    const interval = setInterval(() => {
+      fetchActiveJob();
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [activeJob?.id, activeJob?._id, activeJob?.status, fetchActiveJob]);
+
   // Auto-scroll logs terminal
   useEffect(() => {
     if (logsEndRef.current) {

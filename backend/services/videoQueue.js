@@ -12,6 +12,9 @@ class VideoQueue {
     this.io = null;
     this.logsBuffer = "";
     this.pendingQueue = [];
+    this.stdoutBuffer = "";
+    this.stderrBuffer = "";
+    this.outputChain = Promise.resolve();
   }
 
   isBusy() {
@@ -39,8 +42,21 @@ class VideoQueue {
 
     if (io) this.setIo(io);
 
+    if (process.env.VERCEL) {
+      videoDoc.status = "Failed";
+      videoDoc.progress = 0;
+      videoDoc.logs = (videoDoc.logs || "") +
+        "\n[SYSTEM] Cannot run Python/FFmpeg video rendering inside Vercel Serverless Functions (ephemeral filesystem, no FFmpeg/Python runtime, and 15s timeout). Host the backend + python-service on Railway, Render, or an EC2/VPS instance.";
+      await videoDoc.save();
+      this.broadcastUpdate(videoDoc);
+      return { queued: false, error: "Serverless environment cannot run video rendering." };
+    }
+
     const jobId = videoDoc._id.toString();
     this.currentJobId = jobId;
+    this.stdoutBuffer = "";
+    this.stderrBuffer = "";
+    this.outputChain = Promise.resolve();
     const isResume = videoDoc.logs && videoDoc.logs.includes("[SYSTEM] Resuming pipeline");
     if (isResume) {
       this.logsBuffer = videoDoc.logs;
@@ -103,16 +119,57 @@ class VideoQueue {
     });
 
     this.childProcess.stdout.on("data", (data) => {
-      this.handleProcessOutput(data.toString(), videoDoc);
+      this.stdoutBuffer += data.toString();
+      const parts = this.stdoutBuffer.split(/\r?\n/);
+      this.stdoutBuffer = parts.pop() || "";
+      if (parts.length > 0) {
+        const chunk = parts.join("\n");
+        this.outputChain = this.outputChain
+          .then(() => this.handleProcessOutput(chunk, videoDoc, false))
+          .catch((err) => console.error("[VideoQueue] stdout handler error:", err));
+      }
     });
 
     this.childProcess.stderr.on("data", (data) => {
-      this.handleProcessOutput(data.toString(), videoDoc, true);
+      this.stderrBuffer += data.toString();
+      const parts = this.stderrBuffer.split(/\r?\n/);
+      this.stderrBuffer = parts.pop() || "";
+      if (parts.length > 0) {
+        const chunk = parts.join("\n");
+        this.outputChain = this.outputChain
+          .then(() => this.handleProcessOutput(chunk, videoDoc, true))
+          .catch((err) => console.error("[VideoQueue] stderr handler error:", err));
+      }
+    });
+
+    this.childProcess.on("error", async (err) => {
+      console.error(`[VideoQueue] Failed to spawn Python process:`, err);
+      this.logsBuffer += `\n[SYSTEM] Failed to start Python pipeline (${err.message}). Check PYTHON_PATH and Python installation.`;
+      videoDoc.status = "Failed";
+      videoDoc.progress = 0;
+      videoDoc.logs = this.logsBuffer;
+      await videoDoc.save().catch(() => {});
+      this.broadcastUpdate(videoDoc);
+      this.clearState();
+      this.processNextInQueue();
     });
 
     this.childProcess.on("close", async (code, signal) => {
       console.log(`Python process exited with code ${code}, signal: ${signal}`);
-      
+
+      // Flush any trailing buffered stdout/stderr lines and wait for DB updates before reading latestDoc
+      const trailingOut = this.stdoutBuffer.trim();
+      const trailingErr = this.stderrBuffer.trim();
+      this.stdoutBuffer = "";
+      this.stderrBuffer = "";
+      if (trailingOut) {
+        this.outputChain = this.outputChain.then(() => this.handleProcessOutput(trailingOut, videoDoc, false));
+      }
+      if (trailingErr) {
+        this.outputChain = this.outputChain.then(() => this.handleProcessOutput(trailingErr, videoDoc, true));
+      }
+      await this.outputChain.catch(() => {});
+
       const latestDoc = await Video.findById(jobId);
       if (!latestDoc) {
         this.clearState();
@@ -427,6 +484,8 @@ class VideoQueue {
   clearState() {
     this.currentJobId = null;
     this.childProcess = null;
+    this.stdoutBuffer = "";
+    this.stderrBuffer = "";
   }
 
   /**
