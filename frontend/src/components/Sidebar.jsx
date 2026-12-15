@@ -8,7 +8,8 @@ import {
   LogOut,
   Sparkles,
   Loader2,
-  X
+  X,
+  Clapperboard
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { useVideoStore } from "../store/videoStore";
@@ -20,6 +21,7 @@ export default function Sidebar({ currentPage, setCurrentPage, isOpen, onClose }
   const menuItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "generate", label: "Generate Video", icon: Video },
+    { id: "reels", label: "Reel UI Studio", icon: Clapperboard },
     { id: "history", label: "Video History", icon: History },
     { id: "system", label: "System Status", icon: Cpu },
     { id: "settings", label: "Settings", icon: Settings }

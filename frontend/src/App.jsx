@@ -10,6 +10,7 @@ import History from "./pages/History";
 import VideoDetails from "./pages/VideoDetails";
 import SystemStatus from "./pages/SystemStatus";
 import Settings from "./pages/Settings";
+import ReelStudio from "./pages/ReelStudio";
 
 export default function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -35,6 +36,8 @@ export default function App() {
         return "Dashboard Overview";
       case "generate":
         return "Video Generator";
+      case "reels":
+        return "Reel UI Studio";
       case "history":
         return "Video History Manager";
       case "system":
@@ -86,6 +89,7 @@ export default function App() {
             />
           )}
           {currentPage === "generate" && <Generate />}
+          {currentPage === "reels" && <ReelStudio />}
           {currentPage === "history" && (
             <History
               setCurrentPage={handleNavigate}

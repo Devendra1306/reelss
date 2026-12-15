@@ -74,9 +74,16 @@ io.on("connection", (socket) => {
 
 const authRoutes = require("./routes/auth");
 const videoRoutes = require("./routes/video");
+const reelsRoutes = require("./routes/reels");
+
+const reelsDir = reelsRoutes.getReelsDir();
+if (fs.existsSync(reelsDir)) {
+  app.use("/reels-media", express.static(reelsDir));
+}
 
 app.use("/api", authRoutes);
 app.use("/api", videoRoutes);
+app.use("/api", reelsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ msg: "API Endpoint not found" });

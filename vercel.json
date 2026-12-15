@@ -30,6 +30,12 @@
       }
     },
     {
+      "source": "/reels-media/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"
